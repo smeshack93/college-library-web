@@ -6,8 +6,9 @@ import { loginSchema } from '../schemas';
 import type { LoginFormValues } from '../schemas';
 import { api } from '../api';
 import { useAuth } from './auth';
-import { AlertCircle, Eye, EyeOff } from 'lucide-react'; // <-- Added Eye and EyeOff
+import { AlertCircle, Eye, EyeOff } from 'lucide-react';
 import axios from 'axios';
+import { consumePendingLogoutMessage } from '../SessionManager';
 
 export default function Login() {
   const navigate = useNavigate();
@@ -18,14 +19,19 @@ export default function Login() {
   const [showRegisterPrompt, setShowRegisterPrompt] = useState(false);
   const [isDeactivated, setIsDeactivated] = useState(false);
   
-  // <-- Added state for password visibility
   const [showPassword, setShowPassword] = useState(false); 
+  const [expiredMessage, setExpiredMessage] = useState<string | null>(null);
 
   const sessionExpired = location.state?.sessionExpired;
 
   const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm<LoginFormValues>({
     resolver: zodResolver(loginSchema),
   });
+
+  useEffect(() => {
+    const msg = consumePendingLogoutMessage();
+    if (msg) setExpiredMessage(msg);
+  }, []);
 
   useEffect(() => {
     if (user) {
@@ -85,19 +91,21 @@ export default function Login() {
     <div className="min-h-screen flex items-center justify-center bg-white p-4">
       <div className="w-full max-w-md bg-white rounded-xl shadow-lg p-8 border border-gray-100">
         <div className="text-center mb-8">
-        <img 
-  src="/logo.png" 
-  alt="College Library Logo" 
-  className="w-28 h-28 mx-auto mb-4 object-contain" 
-/>
+          <img 
+            src="/logo.png" 
+            alt="College Library Logo" 
+            className="w-28 h-28 mx-auto mb-4 object-contain" 
+          />
           <h1 className="text-3xl font-black text-text-black mb-2">College Library</h1>
           <p className="text-text-secondary">Sign in to continue</p>
         </div>
 
-        {sessionExpired && (
+        {(sessionExpired || expiredMessage) && (
           <div className="mb-6 p-4 bg-orange-50 border border-orange-200 rounded-lg flex items-start gap-3">
             <AlertCircle className="w-5 h-5 text-orange-600 shrink-0 mt-0.5" />
-            <p className="text-sm text-orange-800">Your session expired. Please sign in again.</p>
+            <p className="text-sm text-orange-800">
+              {expiredMessage || 'Your session expired. Please sign in again.'}
+            </p>
           </div>
         )}
 
@@ -121,15 +129,13 @@ export default function Login() {
 
           <div>
             <label className="block text-sm font-medium text-text-black mb-1">Password</label>
-            {/* Wrapped input in a relative div to position the icon */}
             <div className="relative">
               <input
                 {...register('password')}
-                type={showPassword ? 'text' : 'password'} // <-- Dynamic type
+                type={showPassword ? 'text' : 'password'}
                 className="w-full px-4 py-3 rounded-lg border border-gray-300 focus:ring-2 focus:ring-brand-navy focus:border-brand-navy outline-none transition-all pr-12"
                 placeholder="Enter your password"
               />
-              {/* The Show/Hide Toggle Icon */}
               <button
                 type="button"
                 onClick={() => setShowPassword(!showPassword)}

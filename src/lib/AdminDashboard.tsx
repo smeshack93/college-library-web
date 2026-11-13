@@ -11,6 +11,7 @@ interface AdminStats {
   admins: number;
   books: number;
   pendingRequests: number;
+  pendingInstitutionRequests?: number;
 }
 
 export default function AdminDashboard() {
@@ -52,6 +53,14 @@ export default function AdminDashboard() {
             <p>Admins: {stats.admins}</p>
             <p>Books: {stats.books}</p>
             <p>Pending Requests: {stats.pendingRequests}</p>
+            <div className="pt-1">
+              <button 
+                onClick={() => navigate('/admin/institution-requests')}
+                className="text-blue-600 font-semibold hover:underline inline-flex items-center gap-1 text-left"
+              >
+                Pending Institution Transfers: {stats.pendingInstitutionRequests ?? 0} ➡️ (Click to Review)
+              </button>
+            </div>
           </div>
         ) : (
           <p className="text-red-500">Failed to load statistics.</p>

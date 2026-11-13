@@ -2,7 +2,7 @@ import { useState, useRef, useEffect } from 'react';
 import { Layout } from '../components/Layout';
 import { api } from '../api';
 import { useAuth } from './auth';
-import { ArrowLeft, User, Shield, Edit, Key, LogOut, Save, X, Camera, Image as ImageIcon, Mail, Phone, BadgeCheck } from 'lucide-react';
+import { ArrowLeft, User, Shield, Edit, Key, LogOut, Save, X, Camera, Image as ImageIcon, Mail, Phone, BadgeCheck, School } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 
 interface LibrarianData {
@@ -12,6 +12,7 @@ interface LibrarianData {
   employeeId: string;
   email: string;
   phone?: string;
+  institution?: string;
   isActive: boolean;
   avatarUrl?: string;
 }
@@ -23,11 +24,18 @@ export default function LibrarianProfile() {
   const [profile, setProfile] = useState<LibrarianData | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [successMsg, setSuccessMsg] = useState<string | null>(null);
   
   // Edit Modal state
   const [isEditing, setIsEditing] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [editForm, setEditForm] = useState({ fullName: '', phone: '' });
+
+  // Transfer Modal state
+  const [showTransferModal, setShowTransferModal] = useState(false);
+  const [requestedInstitution, setRequestedInstitution] = useState('');
+  const [transferReason, setTransferReason] = useState('');
+  const [isSubmittingTransfer, setIsSubmittingTransfer] = useState(false);
 
   // Photo upload & Camera state
   const [avatarPreview, setAvatarPreview] = useState<string | null>(null);
@@ -75,7 +83,6 @@ export default function LibrarianProfile() {
     setEditForm({ ...editForm, [e.target.name]: e.target.value });
   };
 
-  // --- UPLOAD LOGIC ---
   const uploadPhoto = async (file: File) => {
     const previewUrl = URL.createObjectURL(file);
     setAvatarPreview(previewUrl);
@@ -104,14 +111,12 @@ export default function LibrarianProfile() {
     }
   };
 
-  // --- GALLERY UPLOAD ---
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) uploadPhoto(file);
     setShowPhotoOptions(false);
   };
 
-  // --- CAMERA LOGIC ---
   const openCamera = async () => {
     setShowPhotoOptions(false);
     setIsCameraOpen(true);
@@ -171,10 +176,36 @@ export default function LibrarianProfile() {
         setProfile({ ...profile, fullName: editForm.fullName, phone: editForm.phone });
       }
       setIsEditing(false);
+      setSuccessMsg('Profile updated successfully.');
     } catch (err: any) {
       setError(err.response?.data?.message || 'Failed to update profile.');
     } finally {
       setIsSaving(false);
+    }
+  };
+
+  const handleTransferSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!requestedInstitution.trim()) return;
+    setIsSubmittingTransfer(true);
+    setError(null);
+    try {
+      const { data } = await api.post('/api/librarian/institution-request', {
+        requestedInstitution: requestedInstitution.trim(),
+        reason: transferReason.trim()
+      });
+      if (data.success) {
+        setSuccessMsg('Institution transfer request submitted successfully to the administrator.');
+        setShowTransferModal(false);
+        setRequestedInstitution('');
+        setTransferReason('');
+      } else {
+        setError(data.message || 'Failed to submit transfer request.');
+      }
+    } catch (err: any) {
+      setError(err.response?.data?.message || 'Failed to submit transfer request.');
+    } finally {
+      setIsSubmittingTransfer(false);
     }
   };
 
@@ -214,11 +245,9 @@ export default function LibrarianProfile() {
 
       <div className="max-w-3xl mx-auto space-y-6">
         
-        {/* HEADER CARD */}
         <div className="bg-brand-navy rounded-2xl p-8 text-center shadow-md relative overflow-hidden">
           <div className="absolute top-0 right-0 -mr-16 -mt-16 w-48 h-48 bg-white opacity-5 rounded-full"></div>
           
-          {/* Avatar Section */}
           <div className="relative w-24 h-24 mx-auto mb-4 group cursor-pointer" onClick={() => setShowPhotoOptions(true)}>
             <div className="w-full h-full bg-white rounded-full flex items-center justify-center text-brand-navy overflow-hidden border-4 border-white/20 shadow-lg">
               {displayAvatar ? (
@@ -251,7 +280,6 @@ export default function LibrarianProfile() {
           </span>
         </div>
 
-        {/* --- CHOICE MODAL --- */}
         {showPhotoOptions && (
           <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
             <div className="bg-white rounded-xl p-6 max-w-sm w-full">
@@ -271,7 +299,6 @@ export default function LibrarianProfile() {
           </div>
         )}
 
-        {/* --- LIVE CAMERA MODAL --- */}
         {isCameraOpen && (
           <div className="fixed inset-0 bg-black flex flex-col items-center justify-center z-50">
             <div className="relative w-full max-w-lg">
@@ -297,7 +324,12 @@ export default function LibrarianProfile() {
           </div>
         )}
 
-        {/* ACCOUNT INFORMATION CARD */}
+        {successMsg && (
+          <div className="mb-6 p-4 bg-green-50 border border-green-200 rounded-lg text-sm text-green-800">
+            {successMsg}
+          </div>
+        )}
+
         <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6">
           <div className="flex justify-between items-center mb-6 border-b pb-4">
             <h3 className="text-lg font-bold text-gray-800 flex items-center gap-2">
@@ -314,6 +346,18 @@ export default function LibrarianProfile() {
                 <div className="flex justify-between py-2 border-b border-gray-50">
                   <span className="text-gray-500 flex items-center gap-2"><BadgeCheck size={16} /> Employee ID</span>
                   <span className="font-medium text-gray-900">{profile?.employeeId || 'N/A'}</span>
+                </div>
+                <div className="flex justify-between items-center py-2 border-b border-gray-50">
+                  <span className="text-gray-500 flex items-center gap-2"><School size={16} /> Institution</span>
+                  <div className="flex items-center gap-3">
+                    <span className="font-medium text-gray-900">{profile?.institution || 'N/A'}</span>
+                    <button 
+                      onClick={() => setShowTransferModal(true)} 
+                      className="text-xs bg-blue-50 text-blue-600 px-2.5 py-1 rounded-md font-semibold hover:bg-blue-100 transition-colors"
+                    >
+                      Request Transfer
+                    </button>
+                  </div>
                 </div>
                 <div className="flex justify-between py-2 border-b border-gray-50">
                   <span className="text-gray-500 flex items-center gap-2"><Mail size={16} /> Email</span>
@@ -346,7 +390,49 @@ export default function LibrarianProfile() {
           </div>
         </div>
 
-        {/* SESSION INFORMATION CARD */}
+        {showTransferModal && (
+          <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
+            <form onSubmit={handleTransferSubmit} className="bg-white rounded-xl p-6 max-w-md w-full shadow-xl">
+              <div className="flex justify-between items-center mb-4 border-b pb-3">
+                <h3 className="text-lg font-bold text-gray-800">Request Institution Transfer</h3>
+                <button type="button" onClick={() => setShowTransferModal(false)}><X size={20} /></button>
+              </div>
+              <div className="space-y-4">
+                <div>
+                  <label className="block text-xs font-semibold text-gray-600 mb-1">Current Institution</label>
+                  <input disabled value={profile?.institution || 'Unassigned'} className="w-full px-3 py-2 border rounded-lg bg-gray-50 text-gray-600 text-sm" />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-gray-600 mb-1">Requested New Institution *</label>
+                  <input 
+                    required 
+                    value={requestedInstitution} 
+                    onChange={e => setRequestedInstitution(e.target.value)} 
+                    placeholder="e.g. Mbeya University of Science and Technology" 
+                    className="w-full px-3 py-2 border rounded-lg outline-none focus:ring-2 focus:ring-brand-navy text-sm" 
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-gray-600 mb-1">Reason for Transfer</label>
+                  <textarea 
+                    value={transferReason} 
+                    onChange={e => setTransferReason(e.target.value)} 
+                    placeholder="Provide reason for institutional change..." 
+                    rows={3}
+                    className="w-full px-3 py-2 border rounded-lg outline-none focus:ring-2 focus:ring-brand-navy resize-none text-sm" 
+                  />
+                </div>
+              </div>
+              <div className="flex gap-3 mt-6">
+                <button type="button" onClick={() => setShowTransferModal(false)} className="flex-1 py-2 border rounded-lg text-gray-600 font-medium text-sm">Cancel</button>
+                <button type="submit" disabled={isSubmittingTransfer} className="flex-1 py-2 bg-brand-navy text-white rounded-lg font-bold text-sm hover:bg-brand-navy-dark disabled:opacity-50">
+                  {isSubmittingTransfer ? 'Submitting...' : 'Submit Request'}
+                </button>
+              </div>
+            </form>
+          </div>
+        )}
+
         <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
           <div className="p-4 border-b border-gray-50 bg-gray-50/50">
             <h3 className="font-bold text-gray-800 flex items-center gap-2">
@@ -362,7 +448,6 @@ export default function LibrarianProfile() {
           </div>
         </div>
 
-        {/* ACTION BUTTONS */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <button 
             onClick={() => navigate('/librarian/change-password')}

@@ -1,11 +1,28 @@
+import { useState, useEffect } from 'react';
 import { Layout } from '../components/Layout';
 import { Book, ClipboardList, User, LogOut } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from './auth';
+import { api } from '../api';
 
 export default function StudentDashboard() {
   const navigate = useNavigate();
   const { logout, user } = useAuth();
+  const [logoUrl, setLogoUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    const fetchBranding = async () => {
+      try {
+        const { data } = await api.get('/api/user/institution-branding');
+        if (data.success && data.data && data.data.logo_image_url) {
+          setLogoUrl(data.data.logo_image_url);
+        }
+      } catch (err) {
+        console.error('Failed to load institution logo', err);
+      }
+    };
+    fetchBranding();
+  }, []);
 
   const menuItems = [
     { title: 'Library Books', icon: Book, path: '/student/books', color: 'bg-blue-50 text-blue-600' },
@@ -17,8 +34,12 @@ export default function StudentDashboard() {
   return (
     <Layout hideTopLogout>
       <div className="mb-8 text-center mt-6">
-        <div className="w-24 h-24 bg-brand-navy rounded-full mx-auto mb-4 flex items-center justify-center shadow-md">
-           <span className="text-white font-bold text-3xl">CL</span>
+        <div className="w-24 h-24 bg-brand-navy rounded-full mx-auto mb-4 flex items-center justify-center shadow-md overflow-hidden border-2 border-gray-100">
+          {logoUrl ? (
+            <img src={logoUrl} alt="Institution Logo" className="w-full h-full object-cover" />
+          ) : (
+            <span className="text-white font-bold text-3xl">CL</span>
+          )}
         </div>
         <h2 className="text-2xl font-bold text-gray-800">
           Welcome, {user?.username || 'Student'}

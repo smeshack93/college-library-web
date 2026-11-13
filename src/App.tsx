@@ -29,6 +29,7 @@ import AdminDashboard from './lib/AdminDashboard';
 import AdminUserList from './lib/AdminUserList';
 import AdminLibrarianList from './lib/AdminLibrarianList';
 import AdminBookList from './lib/AdminBookList';
+import AdminInstitutionRequests from './lib/AdminInstitutionRequests'; // <-- IMPORTED
 
 export default function App() {
   return (
@@ -73,6 +74,7 @@ export default function App() {
           <Route path="/admin/users" element={<AdminUserList />} />
           <Route path="/admin/librarians" element={<AdminLibrarianList />} />
           <Route path="/admin/books" element={<AdminBookList />} />
+          <Route path="/admin/institution-requests" element={<AdminInstitutionRequests />} /> {/* <-- ADDED ROUTE */}
           {/* Placeholder for any other admin sub-pages */}
           <Route path="/admin/*" element={<div className="p-8 text-xl">Admin sub-page coming soon</div>} />
         </Route>

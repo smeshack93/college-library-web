@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Layout } from '../components/Layout';
 import { api } from '../api';
-import { ArrowLeft, Plus, X } from 'lucide-react';
+import { ArrowLeft, Plus, X, Edit2 } from 'lucide-react';
 
 interface LibrarianRow {
   id: number;
@@ -21,6 +21,10 @@ export default function AdminLibrarianList() {
   const [selectedLib, setSelectedLib] = useState<LibrarianRow | null>(null);
   const [isCreating, setIsCreating] = useState(false);
   const [loading, setLoading] = useState(true);
+
+  // Edit Institution State
+  const [isEditingInstitution, setIsEditingInstitution] = useState(false);
+  const [newInstitution, setNewInstitution] = useState('');
 
   // Create Form State
   const [form, setForm] = useState({ username: '', password: '', fullName: '', email: '', phone: '', employeeId: '', institution: '' });
@@ -53,6 +57,26 @@ export default function AdminLibrarianList() {
       load();
       setSelectedLib(null);
     } catch (error) { console.error(error); }
+  };
+
+  const updateInstitution = async () => {
+    if (!selectedLib) return;
+    try {
+      await api.put(`/api/admin/librarians/${selectedLib.id}`, {
+        username: selectedLib.username,
+        email: selectedLib.email,
+        fullName: selectedLib.full_name,
+        phone: selectedLib.phone,
+        employeeId: selectedLib.employee_id,
+        institution: newInstitution.trim()
+      });
+      setIsEditingInstitution(false);
+      load();
+      // Update selectedLib view instantly
+      setSelectedLib({ ...selectedLib, institution: newInstitution.trim() });
+    } catch (error) {
+      alert('Failed to update institution');
+    }
   };
 
   const createLibrarian = async (e: React.FormEvent) => {
@@ -100,7 +124,7 @@ export default function AdminLibrarianList() {
           {librarians.map(lib => (
             <div 
               key={lib.id} 
-              onClick={() => setSelectedLib(lib)}
+              onClick={() => { setSelectedLib(lib); setIsEditingInstitution(false); }}
               className="p-4 border-b border-gray-100 hover:bg-gray-50 cursor-pointer transition-colors flex items-center gap-4"
             >
               <div className="w-12 h-12 rounded-full bg-purple-100 text-purple-700 flex items-center justify-center font-bold text-lg shrink-0">
@@ -154,9 +178,35 @@ export default function AdminLibrarianList() {
               <div className="flex justify-between border-b border-gray-200 pb-2">
                 <strong className="text-gray-500">Phone:</strong> <span>{selectedLib.phone || '-'}</span>
               </div>
-              <div className="flex justify-between border-b border-gray-200 pb-2">
-                <strong className="text-gray-500">Institution:</strong> <span>{selectedLib.institution || '-'}</span>
+              
+              {/* Institution with Edit capability */}
+              <div className="flex flex-col border-b border-gray-200 pb-2">
+                <div className="flex justify-between items-center">
+                  <strong className="text-gray-500">Institution:</strong> 
+                  {!isEditingInstitution ? (
+                    <div className="flex items-center gap-2">
+                      <span>{selectedLib.institution || '-'}</span>
+                      <button onClick={() => { setNewInstitution(selectedLib.institution || ''); setIsEditingInstitution(true); }} className="text-brand-navy hover:text-brand-navy-dark">
+                        <Edit2 size={14} />
+                      </button>
+                    </div>
+                  ) : null}
+                </div>
+                {isEditingInstitution && (
+                  <div className="mt-2 flex gap-2">
+                    <input 
+                      type="text" 
+                      value={newInstitution} 
+                      onChange={e => setNewInstitution(e.target.value)} 
+                      className="flex-1 px-3 py-1 border rounded-lg text-sm outline-none focus:ring-2 focus:ring-brand-navy bg-white"
+                      placeholder="New institution name"
+                    />
+                    <button onClick={updateInstitution} className="bg-brand-navy text-white px-3 py-1 rounded-lg text-xs font-semibold">Save</button>
+                    <button onClick={() => setIsEditingInstitution(false)} className="bg-gray-200 text-gray-700 px-3 py-1 rounded-lg text-xs font-semibold">Cancel</button>
+                  </div>
+                )}
               </div>
+
               <div className="flex justify-between">
                 <strong className="text-gray-500">Status:</strong> 
                 <span className={selectedLib.is_active === 1 ? 'text-green-600 font-bold' : 'text-red-600 font-bold'}>

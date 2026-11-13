@@ -7,11 +7,18 @@ import { api } from '../api';
 const LEVELS = ["NTA Level 4", "NTA Level 5", "NTA Level 6", "Degree", "Masters", "PhD", "NVA", "Secretarial", "Others"];
 
 export default function MyProfile() {
-  const { user, logout, updateUser } = useAuth(); // <-- Added updateUser
+  const { user, logout, updateUser } = useAuth();
   const [isEditing, setIsEditing] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   
+  // Institution Transfer Modal state
+  const [showTransferModal, setShowTransferModal] = useState(false);
+  const [requestedInstitution, setRequestedInstitution] = useState('');
+  const [transferReason, setTransferReason] = useState('');
+  const [isSubmittingTransfer, setIsSubmittingTransfer] = useState(false);
+  const [transferSuccess, setTransferSuccess] = useState<string | null>(null);
+
   // Photo upload & Camera state
   const [avatarPreview, setAvatarPreview] = useState<string | null>(null);
   const [isUploadingPhoto, setIsUploadingPhoto] = useState(false);
@@ -24,16 +31,14 @@ export default function MyProfile() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [mediaStream, setMediaStream] = useState<MediaStream | null>(null);
 
-  // FIX: Initialize formData directly from the user object (including level & phone)
   const [formData, setFormData] = useState({
     username: user?.username || '',
     email: user?.email || '',
     fullName: user?.fullName || user?.username || '', 
-    phone: user?.phone || '', // <-- Now pulls real data
-    level: user?.level || ''  // <-- Now pulls real data
+    phone: user?.phone || '', 
+    level: user?.level || ''  
   });
 
-  // FIX: Sync formData if the user context updates later
   useEffect(() => {
     if (user) {
       setFormData({
@@ -60,7 +65,6 @@ export default function MyProfile() {
     setFormData({ ...formData, [e.target.name]: e.target.value });
   };
 
-  // --- UPLOAD LOGIC ---
   const uploadPhoto = async (file: File) => {
     const previewUrl = URL.createObjectURL(file);
     setAvatarPreview(previewUrl);
@@ -77,11 +81,7 @@ export default function MyProfile() {
         headers: { 'Content-Type': 'multipart/form-data' }
       });
 
-      if (data.success) {
-        alert('Profile picture updated successfully!');
-        // Optionally update the context with the new URL if the backend returns it:
-        // updateUser({ avatarUrl: data.avatarUrl });
-      } else {
+      if (!data.success) {
         setError(data.message || 'Failed to upload photo');
         setAvatarPreview(null);
       }
@@ -93,14 +93,12 @@ export default function MyProfile() {
     }
   };
 
-  // --- GALLERY UPLOAD ---
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) uploadPhoto(file);
     setShowPhotoOptions(false);
   };
 
-  // --- CAMERA LOGIC ---
   const openCamera = async () => {
     setShowPhotoOptions(false);
     setIsCameraOpen(true);
@@ -154,7 +152,6 @@ export default function MyProfile() {
       });
 
       if (data.success) {
-        // FIX: Update the global AuthContext so the UI updates instantly
         updateUser({
           username: formData.username,
           email: formData.email,
@@ -175,6 +172,31 @@ export default function MyProfile() {
     }
   };
 
+  const handleTransferSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!requestedInstitution.trim()) return;
+    setIsSubmittingTransfer(true);
+    setError(null);
+    try {
+      const { data } = await api.post('/api/user/institution-request', {
+        requestedInstitution: requestedInstitution.trim(),
+        reason: transferReason.trim()
+      });
+      if (data.success) {
+        setTransferSuccess('Institution transfer request submitted successfully to the administrator.');
+        setShowTransferModal(false);
+        setRequestedInstitution('');
+        setTransferReason('');
+      } else {
+        setError(data.message || 'Failed to submit transfer request.');
+      }
+    } catch (err: any) {
+      setError(err.response?.data?.message || 'Failed to submit transfer request.');
+    } finally {
+      setIsSubmittingTransfer(false);
+    }
+  };
+
   const displayAvatar = avatarPreview || user.avatarUrl; 
 
   return (
@@ -183,8 +205,6 @@ export default function MyProfile() {
         
         {/* Header Card */}
         <div className="bg-brand-navy rounded-2xl p-8 text-center text-white shadow-md relative mb-6">
-          
-          {/* Avatar Section */}
           <div className="relative w-24 h-24 mx-auto mb-4 group cursor-pointer" onClick={() => setShowPhotoOptions(true)}>
             <div className="w-full h-full bg-white rounded-full flex items-center justify-center text-brand-navy overflow-hidden border-4 border-white/20 shadow-lg">
               {displayAvatar ? (
@@ -257,6 +277,12 @@ export default function MyProfile() {
           </div>
         )}
 
+        {transferSuccess && (
+          <div className="mb-6 p-4 bg-green-50 border border-green-200 rounded-lg text-sm text-green-800">
+            {transferSuccess}
+          </div>
+        )}
+
         <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6 mb-6">
           <div className="flex justify-between items-center mb-6 border-b pb-4">
             <h3 className="text-lg font-bold text-gray-800">Account Information</h3>
@@ -280,9 +306,17 @@ export default function MyProfile() {
                   <span className="text-gray-500 flex items-center gap-2"><Mail size={16} /> Email</span>
                   <span className="font-medium text-gray-900">{user.email || 'N/A'}</span>
                 </div>
-                <div className="flex justify-between py-2 border-b border-gray-50">
+                <div className="flex justify-between items-center py-2 border-b border-gray-50">
                   <span className="text-gray-500 flex items-center gap-2"><School size={16} /> Institution</span>
-                  <span className="font-medium text-gray-900">{user.institution || 'N/A'}</span>
+                  <div className="flex items-center gap-3">
+                    <span className="font-medium text-gray-900">{user.institution || 'N/A'}</span>
+                    <button 
+                      onClick={() => setShowTransferModal(true)} 
+                      className="text-xs bg-blue-50 text-blue-600 px-2.5 py-1 rounded-md font-semibold hover:bg-blue-100 transition-colors"
+                    >
+                      Request Transfer
+                    </button>
+                  </div>
                 </div>
                 <div className="flex justify-between py-2 border-b border-gray-50">
                   <span className="text-gray-500 flex items-center gap-2">Phone</span>
@@ -325,6 +359,50 @@ export default function MyProfile() {
             )}
           </div>
         </div>
+
+        {/* INSTITUTION TRANSFER MODAL */}
+        {showTransferModal && (
+          <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
+            <form onSubmit={handleTransferSubmit} className="bg-white rounded-xl p-6 max-w-md w-full shadow-xl">
+              <div className="flex justify-between items-center mb-4 border-b pb-3">
+                <h3 className="text-lg font-bold text-gray-800">Request Institution Transfer</h3>
+                <button type="button" onClick={() => setShowTransferModal(false)}><X size={20} /></button>
+              </div>
+              <div className="space-y-4">
+                <div>
+                  <label className="block text-xs font-semibold text-gray-600 mb-1">Current Institution</label>
+                  <input disabled value={user.institution || 'Unassigned'} className="w-full px-3 py-2 border rounded-lg bg-gray-50 text-gray-600 text-sm" />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-gray-600 mb-1">Requested New Institution *</label>
+                  <input 
+                    required 
+                    value={requestedInstitution} 
+                    onChange={e => setRequestedInstitution(e.target.value)} 
+                    placeholder="e.g. Mbeya University of Science and Technology" 
+                    className="w-full px-3 py-2 border rounded-lg outline-none focus:ring-2 focus:ring-brand-navy text-sm" 
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-gray-600 mb-1">Reason for Transfer</label>
+                  <textarea 
+                    value={transferReason} 
+                    onChange={e => setTransferReason(e.target.value)} 
+                    placeholder="Provide reason for institutional change..." 
+                    rows={3}
+                    className="w-full px-3 py-2 border rounded-lg outline-none focus:ring-2 focus:ring-brand-navy resize-none text-sm" 
+                  />
+                </div>
+              </div>
+              <div className="flex gap-3 mt-6">
+                <button type="button" onClick={() => setShowTransferModal(false)} className="flex-1 py-2 border rounded-lg text-gray-600 font-medium text-sm">Cancel</button>
+                <button type="submit" disabled={isSubmittingTransfer} className="flex-1 py-2 bg-brand-navy text-white rounded-lg font-bold text-sm hover:bg-brand-navy-dark disabled:opacity-50">
+                  {isSubmittingTransfer ? 'Submitting...' : 'Submit Request'}
+                </button>
+              </div>
+            </form>
+          </div>
+        )}
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <button onClick={() => alert('Change password feature coming soon')} className="flex items-center justify-center gap-2 bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 font-semibold py-3 rounded-xl transition-colors">

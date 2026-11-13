@@ -1,8 +1,9 @@
 import { useState, useEffect } from 'react';
 import { Layout } from '../components/Layout';
 import { api } from '../api';
-import { Book, CheckCircle, XCircle, RefreshCw, BarChart2, History, PlusCircle, User } from 'lucide-react';
+import { Book, CheckCircle, XCircle, RefreshCw, BarChart2, History, PlusCircle, User, LogOut } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import { useAuth } from './auth';
 import axios from 'axios';
 
 interface Stats {
@@ -27,10 +28,12 @@ interface BorrowRequest {
 
 export default function LibrarianDashboard() {
   const navigate = useNavigate();
+  const { logout, user } = useAuth();
   const [stats, setStats] = useState<Stats | null>(null);
   const [pendingRequests, setPendingRequests] = useState<BorrowRequest[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [logoUrl, setLogoUrl] = useState<string | null>(null);
 
   // State for the Action Modal
   const [selectedRequest, setSelectedRequest] = useState<BorrowRequest | null>(null);
@@ -42,12 +45,13 @@ export default function LibrarianDashboard() {
     setIsLoading(true);
     setError(null);
     try {
-      const [statsRes, requestsRes] = await Promise.all([
+      const [statsRes, requestsRes, brandingRes] = await Promise.all([
         api.get('/api/librarian/statistics'),
-        api.get('/api/librarian/requests/pending')
+        api.get('/api/librarian/requests/pending'),
+        api.get('/api/librarian/institution-branding').catch(() => null)
       ]);
 
-      // Parse Statistics (Handles both snake_case and camelCase as per Android logic)
+      // Parse Statistics
       if (statsRes.data.success && statsRes.data.data) {
         const d = statsRes.data.data;
         setStats({
@@ -59,10 +63,15 @@ export default function LibrarianDashboard() {
         });
       }
 
-      // Parse Pending Requests (Handles data/requests array as per Android logic)
+      // Parse Pending Requests
       if (requestsRes.data.success) {
         const reqData = requestsRes.data.data || requestsRes.data.requests || [];
         setPendingRequests(reqData);
+      }
+
+      // Parse Institution Branding Logo
+      if (brandingRes?.data?.success && brandingRes?.data?.data?.logo_image_url) {
+        setLogoUrl(brandingRes.data.data.logo_image_url);
       }
     } catch (err) {
       if (axios.isAxiosError(err)) {
@@ -118,9 +127,18 @@ export default function LibrarianDashboard() {
   return (
     <Layout hideTopLogout>
       <div className="mb-8 flex justify-between items-end">
-        <div>
-          <h2 className="text-2xl font-bold text-gray-800">Librarian Dashboard</h2>
-          <p className="text-gray-500">Manage library resources and requests.</p>
+        <div className="flex items-center gap-4">
+          <div className="w-16 h-16 bg-brand-navy rounded-full flex items-center justify-center shadow-md overflow-hidden border-2 border-gray-100 shrink-0">
+            {logoUrl ? (
+              <img src={logoUrl} alt="Institution Logo" className="w-full h-full object-cover" />
+            ) : (
+              <span className="text-white font-bold text-xl">CL</span>
+            )}
+          </div>
+          <div>
+            <h2 className="text-2xl font-bold text-gray-800">Librarian Dashboard</h2>
+            <p className="text-gray-500">Manage library resources for {user?.institution || 'your institution'}.</p>
+          </div>
         </div>
         <button onClick={fetchDashboardData} className="flex items-center gap-2 text-brand-navy font-semibold text-sm hover:underline bg-white px-4 py-2 rounded-lg shadow-sm border border-gray-100">
           <RefreshCw size={16} className={isLoading ? 'animate-spin' : ''} /> Refresh Data
@@ -134,7 +152,7 @@ export default function LibrarianDashboard() {
       )}
 
       {/* QUICK ACTIONS */}
-      <div className="grid grid-cols-1 md:grid-cols-5 gap-4 mb-8">
+      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4 mb-8">
         <button onClick={() => navigate('/librarian/books')} className="bg-white p-4 rounded-xl shadow-sm border border-gray-100 hover:shadow-md transition-all flex items-center gap-4">
           <div className="w-12 h-12 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center"><Book size={24} /></div>
           <div className="text-left"><span className="block font-semibold text-gray-700">My Books</span><span className="text-xs text-gray-500">Manage institution</span></div>
@@ -151,10 +169,13 @@ export default function LibrarianDashboard() {
           <div className="w-12 h-12 rounded-full bg-purple-50 text-purple-600 flex items-center justify-center"><BarChart2 size={24} /></div>
           <div className="text-left"><span className="block font-semibold text-gray-700">Analytics</span><span className="text-xs text-gray-500">View trends</span></div>
         </button>
-        {/* ADDED PROFILE BUTTON */}
         <button onClick={() => navigate('/librarian/profile')} className="bg-white p-4 rounded-xl shadow-sm border border-gray-100 hover:shadow-md transition-all flex items-center gap-4">
           <div className="w-12 h-12 rounded-full bg-gray-100 text-gray-600 flex items-center justify-center"><User size={24} /></div>
           <div className="text-left"><span className="block font-semibold text-gray-700">My Profile</span><span className="text-xs text-gray-500">Account settings</span></div>
+        </button>
+        <button onClick={logout} className="bg-white p-4 rounded-xl shadow-sm border border-gray-100 hover:shadow-md transition-all flex items-center gap-4">
+          <div className="w-12 h-12 rounded-full bg-red-50 text-red-600 flex items-center justify-center"><LogOut size={24} /></div>
+          <div className="text-left"><span className="block font-semibold text-gray-700">Logout</span><span className="text-xs text-gray-500">End session</span></div>
         </button>
       </div>
 
