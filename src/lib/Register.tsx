@@ -28,6 +28,52 @@ const isValidEmail = (email: string) => {
   return emailRegex.test(email);
 };
 
+// NEW: Full name may only contain alphabetic characters, plus spaces, hyphens
+// and apostrophes to support names like "O'Brien" or "Mary-Jane Doe".
+// Mirrors Android's isValidFullName() helper (uses Unicode letter class \p{L}).
+const isValidFullName = (fullName: string) => {
+  if (!fullName || fullName.trim().length === 0) {
+    return false;
+  }
+  return /^\p{L}+(?:[\s'\-]\p{L}+)*$/u.test(fullName);
+};
+
+// NEW: Phone number rules (mirrors Android's isValidPhone() helper):
+//  - Must start with '+' or '0'
+//  - Remaining characters must be digits only
+//  - Total digit count (ignoring the leading '+') must be >= 10
+//  - Must not consist solely of zeros
+const isValidPhone = (phone: string) => {
+  if (!phone || phone.length === 0) {
+    return false;
+  }
+
+  // Must start with '+' or '0'
+  if (phone.charAt(0) !== '+' && phone.charAt(0) !== '0') {
+    return false;
+  }
+
+  // Strip the leading '+' to count digits
+  const digitsPart = phone.startsWith('+') ? phone.substring(1) : phone;
+
+  // Must contain only digits after the prefix
+  if (!/^\d+$/.test(digitsPart)) {
+    return false;
+  }
+
+  // At least 10 digits total
+  if (digitsPart.length < 10) {
+    return false;
+  }
+
+  // Reject numbers that are all zeros (e.g. "0000000000")
+  if (/^0+$/.test(digitsPart)) {
+    return false;
+  }
+
+  return true;
+};
+
 export default function Register() {
   const navigate = useNavigate();
   
@@ -64,6 +110,20 @@ export default function Register() {
     // Validation mimicking Android logic
     if (!formData.username || !formData.email || !formData.fullName || !formData.phone || !formData.college) {
       setApiError('Please fill in all required fields.');
+      return;
+    }
+
+    // NEW #1: Full name must contain only alphabetic characters (and spaces
+    // for multi-word names, plus common name punctuation like apostrophe/hyphen).
+    if (!isValidFullName(formData.fullName)) {
+      setApiError('Full name can only contain letters, spaces, hyphens and apostrophes');
+      return;
+    }
+
+    // NEW #2: Phone must start with '+' or '0', must not be all zeros,
+    // and must be at least 10 digits long (excluding a leading '+').
+    if (!isValidPhone(formData.phone)) {
+      setApiError('Phone must start with + or 0, contain at least 10 digits, and not be all zeros');
       return;
     }
 
