@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Layout } from '../components/Layout';
 import { api } from '../api';
-import { ArrowLeft, X, Edit2 } from 'lucide-react';
+import { ArrowLeft, X } from 'lucide-react'; // Removed Edit2
 
 interface UserRow {
   id: number;
@@ -21,10 +21,6 @@ export default function AdminUserList() {
   const [users, setUsers] = useState<UserRow[]>([]);
   const [selectedUser, setSelectedUser] = useState<UserRow | null>(null);
   const [loading, setLoading] = useState(true);
-
-  // Edit Institution State
-  const [isEditingInstitution, setIsEditingInstitution] = useState(false);
-  const [newInstitution, setNewInstitution] = useState('');
 
   const load = async () => {
     try {
@@ -60,26 +56,6 @@ export default function AdminUserList() {
     }
   };
 
-  const updateInstitution = async () => {
-    if (!selectedUser) return;
-    try {
-      // Uses admin endpoint or general profile update matching user attributes
-      await api.put(`/api/admin/users/${selectedUser.id}`, {
-        username: selectedUser.username,
-        email: selectedUser.email,
-        fullName: selectedUser.full_name,
-        phone: selectedUser.phone,
-        level: selectedUser.level,
-        institution: newInstitution.trim()
-      });
-      setIsEditingInstitution(false);
-      load();
-      setSelectedUser({ ...selectedUser, institution: newInstitution.trim() });
-    } catch (error) {
-      alert('Failed to update institution');
-    }
-  };
-
   const isAdmin = selectedUser?.role === 'ADMIN';
 
   // Helper for Initial Avatar
@@ -103,7 +79,7 @@ export default function AdminUserList() {
           {users.map(user => (
             <div 
               key={user.id} 
-              onClick={() => { setSelectedUser(user); setIsEditingInstitution(false); }}
+              onClick={() => { setSelectedUser(user); }}
               className="p-4 border-b border-gray-100 hover:bg-gray-50 cursor-pointer transition-colors flex items-center gap-4"
             >
               {/* Fallback Avatar */}
@@ -160,34 +136,10 @@ export default function AdminUserList() {
                 <strong className="text-gray-500">Level:</strong> <span>{selectedUser.level || '-'}</span>
               </div>
               
-              {/* Institution with Edit capability */}
-              <div className="flex flex-col border-b border-gray-200 pb-2">
-                <div className="flex justify-between items-center">
-                  <strong className="text-gray-500">Institution:</strong> 
-                  {!isEditingInstitution ? (
-                    <div className="flex items-center gap-2">
-                      <span>{selectedUser.institution || '-'}</span>
-                      {!isAdmin && (
-                        <button onClick={() => { setNewInstitution(selectedUser.institution || ''); setIsEditingInstitution(true); }} className="text-brand-navy hover:text-brand-navy-dark">
-                          <Edit2 size={14} />
-                        </button>
-                      )}
-                    </div>
-                  ) : null}
-                </div>
-                {isEditingInstitution && (
-                  <div className="mt-2 flex gap-2">
-                    <input 
-                      type="text" 
-                      value={newInstitution} 
-                      onChange={e => setNewInstitution(e.target.value)} 
-                      className="flex-1 px-3 py-1 border rounded-lg text-sm outline-none focus:ring-2 focus:ring-brand-navy bg-white"
-                      placeholder="New institution name"
-                    />
-                    <button onClick={updateInstitution} className="bg-brand-navy text-white px-3 py-1 rounded-lg text-xs font-semibold">Save</button>
-                    <button onClick={() => setIsEditingInstitution(false)} className="bg-gray-200 text-gray-700 px-3 py-1 rounded-lg text-xs font-semibold">Cancel</button>
-                  </div>
-                )}
+              {/* Institution display only */}
+              <div className="flex justify-between border-b border-gray-200 pb-2">
+                <strong className="text-gray-500">Institution:</strong> 
+                <span>{selectedUser.institution || '-'}</span>
               </div>
 
               <div className="flex justify-between border-b border-gray-200 pb-2">
