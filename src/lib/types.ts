@@ -38,3 +38,17 @@ export interface UserBorrow {
   hasPendingReturn?: boolean;
   isReturnRequested?: boolean;
 }
+
+// ADDED: overdue DTOs — mirror backend GET /api/overdue/me
+export interface OverdueItem {
+  requestId: number;
+  bookId: number;
+  bookTitle: string;
+  dueDate?: string | null;
+}
+
+export interface OverdueInfo {
+  overdueCount: number;
+  oldestDueDate?: string | null;
+  items: OverdueItem[];
+}
