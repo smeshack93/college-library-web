@@ -28,8 +28,6 @@ const isValidEmail = (email: string) => {
   return emailRegex.test(email);
 };
 
-// NEW: Full name may only contain alphabetic characters, plus spaces, hyphens
-// and apostrophes to support names like "O'Brien" or "Mary-Jane Doe".
 // Mirrors Android's isValidFullName() helper (uses Unicode letter class \p{L}).
 const isValidFullName = (fullName: string) => {
   if (!fullName || fullName.trim().length === 0) {
@@ -38,35 +36,36 @@ const isValidFullName = (fullName: string) => {
   return /^\p{L}+(?:[\s'\-]\p{L}+)*$/u.test(fullName);
 };
 
-// NEW: Phone number rules (mirrors Android's isValidPhone() helper):
-//  - Must start with '+' or '0'
-//  - Remaining characters must be digits only
-//  - Total digit count (ignoring the leading '+') must be >= 10
-//  - Must not consist solely of zeros
+const toAllCaps = (input: string) => {
+  return input.toUpperCase();
+};
+
+const isAllCaps = (text: string) => {
+  const trimmed = text.trim();
+  if (!trimmed) return false;
+  return trimmed === toAllCaps(trimmed);
+};
+
+// Mirrors Android's isValidPhone() helper
 const isValidPhone = (phone: string) => {
   if (!phone || phone.length === 0) {
     return false;
   }
 
-  // Must start with '+' or '0'
   if (phone.charAt(0) !== '+' && phone.charAt(0) !== '0') {
     return false;
   }
 
-  // Strip the leading '+' to count digits
   const digitsPart = phone.startsWith('+') ? phone.substring(1) : phone;
 
-  // Must contain only digits after the prefix
   if (!/^\d+$/.test(digitsPart)) {
     return false;
   }
 
-  // At least 10 digits total
   if (digitsPart.length < 10) {
     return false;
   }
 
-  // Reject numbers that are all zeros (e.g. "0000000000")
   if (/^0+$/.test(digitsPart)) {
     return false;
   }
@@ -76,7 +75,7 @@ const isValidPhone = (phone: string) => {
 
 export default function Register() {
   const navigate = useNavigate();
-  
+
   const [formData, setFormData] = useState({
     username: '',
     email: '',
@@ -96,7 +95,9 @@ export default function Register() {
   const levels = ["NTA Level 4", "NTA Level 5", "NTA Level 6", "Degree", "Masters", "PhD", "NVA", "Secretarial", "Others"];
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
-    setFormData({ ...formData, [e.target.name]: e.target.value });
+    const { name, value } = e.target;
+    const nextValue = name === 'fullName' || name === 'college' ? toAllCaps(value) : value;
+    setFormData({ ...formData, [name]: nextValue });
   };
 
   const passStrength = calculatePasswordStrength(formData.password);
@@ -107,29 +108,36 @@ export default function Register() {
     setApiError(null);
     setSuccessMsg(null);
 
-    // Validation mimicking Android logic
-    if (!formData.username || !formData.email || !formData.fullName || !formData.phone || !formData.college) {
+    const upperFullName = toAllCaps(formData.fullName.trim());
+    const upperCollege = toAllCaps(formData.college.trim());
+
+    if (!formData.username || !formData.email || !upperFullName || !formData.phone || !upperCollege) {
       setApiError('Please fill in all required fields.');
       return;
     }
 
-    // NEW #1: Full name must contain only alphabetic characters (and spaces
-    // for multi-word names, plus common name punctuation like apostrophe/hyphen).
-    if (!isValidFullName(formData.fullName)) {
+    if (!isValidFullName(upperFullName)) {
       setApiError('Full name can only contain letters, spaces, hyphens and apostrophes');
       return;
     }
 
-    // NEW #2: Phone must start with '+' or '0', must not be all zeros,
-    // and must be at least 10 digits long (excluding a leading '+').
+    if (!isAllCaps(upperFullName)) {
+      setApiError('Please fill your full name in CAPITAL LETTERS (e.g. JOHN DOE)');
+      return;
+    }
+
     if (!isValidPhone(formData.phone)) {
       setApiError('Phone must start with + or 0, contain at least 10 digits, and not be all zeros');
       return;
     }
 
-    // MATCHED WITH ANDROID: Explicit Email Pattern Validation check
     if (!isValidEmail(formData.email)) {
       setApiError('Please enter a valid email address (e.g. name@example.com)');
+      return;
+    }
+
+    if (!isAllCaps(upperCollege)) {
+      setApiError('Please fill your College / University in CAPITAL LETTERS (e.g. UNIVERSITY OF DAR ES SALAAM)');
       return;
     }
 
@@ -148,11 +156,11 @@ export default function Register() {
       const { data } = await api.post('/api/auth/register', {
         username: formData.username,
         email: formData.email,
-        fullName: formData.fullName,
+        fullName: upperFullName,
         password: formData.password,
-        ntaLevel: formData.level, // Android uses @SerializedName("ntaLevel")
+        ntaLevel: formData.level,
         phone: formData.phone,
-        college: formData.college,
+        college: upperCollege,
       });
 
       if (data.success || data.message) {
@@ -230,12 +238,12 @@ export default function Register() {
           <div>
             <label className="block text-sm font-medium text-text-black mb-1">Password *</label>
             <div className="relative">
-              <input 
-                name="password" 
+              <input
+                name="password"
                 value={formData.password}
-                onChange={handleChange} 
-                type={showPassword ? "text" : "password"} 
-                className="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-brand-navy outline-none pr-10" 
+                onChange={handleChange}
+                type={showPassword ? "text" : "password"}
+                className="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-brand-navy outline-none pr-10"
               />
               <button type="button" onClick={() => setShowPassword(!showPassword)} className="absolute right-3 top-2.5 text-gray-400 hover:text-gray-600">
                 {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
@@ -248,12 +256,12 @@ export default function Register() {
 
           <div>
             <label className="block text-sm font-medium text-text-black mb-1">Confirm Password *</label>
-            <input 
-              name="confirmPassword" 
+            <input
+              name="confirmPassword"
               value={formData.confirmPassword}
-              onChange={handleChange} 
-              type={showPassword ? "text" : "password"} 
-              className="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-brand-navy outline-none" 
+              onChange={handleChange}
+              type={showPassword ? "text" : "password"}
+              className="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-brand-navy outline-none"
             />
             {formData.confirmPassword && (
               <p className={`text-xs mt-1 font-medium ${doPasswordsMatch ? 'text-green-500' : 'text-red-500'}`}>
