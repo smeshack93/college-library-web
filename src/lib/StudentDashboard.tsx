@@ -1,27 +1,36 @@
 import { useState, useEffect } from 'react';
 import { Layout } from '../components/Layout';
-import { Book, ClipboardList, User, LogOut } from 'lucide-react';
+import { Book, ClipboardList, User, LogOut, AlertTriangle } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from './auth';
+import { useOverdue } from './OverdueContext';
 import { api } from '../api';
 
 export default function StudentDashboard() {
   const navigate = useNavigate();
   const { logout, user } = useAuth();
+  const { isOverdue, overdue } = useOverdue();
   const [logoUrl, setLogoUrl] = useState<string | null>(null);
 
   useEffect(() => {
+    let active = true;
+
     const fetchBranding = async () => {
       try {
         const { data } = await api.get('/api/user/institution-branding');
-        if (data.success && data.data && data.data.logo_image_url) {
+        if (active && data.success && data.data && data.data.logo_image_url) {
           setLogoUrl(data.data.logo_image_url);
         }
       } catch (err) {
         console.error('Failed to load institution logo', err);
       }
     };
+
     fetchBranding();
+
+    return () => {
+      active = false;
+    };
   }, []);
 
   const menuItems = [
@@ -47,10 +56,32 @@ export default function StudentDashboard() {
         <p className="text-gray-500">College Library {user?.institution ? `• ${user.institution}` : ''}</p>
       </div>
 
+      {/* Prominent overdue alert card, click-through to My Requests */}
+      {isOverdue && (
+        <button
+          type="button"
+          onClick={() => navigate('/student/requests')}
+          className="w-full mb-6 text-left p-4 bg-orange-50 border border-orange-300 rounded-xl flex items-start gap-3 hover:bg-orange-100 transition-colors"
+        >
+          <AlertTriangle className="text-orange-600 mt-0.5 shrink-0" size={22} />
+          <div>
+            <p className="text-orange-900 font-bold">
+              {overdue.overdueCount} overdue book
+              {overdue.overdueCount === 1 ? '' : 's'}
+            </p>
+            <p className="text-orange-800 text-sm mt-1">
+              Please submit a return request before you can borrow anything
+              else. Tap here to go to My Requests.
+            </p>
+          </div>
+        </button>
+      )}
+
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mt-8">
         {menuItems.map((item) => (
           <button
             key={item.title}
+            type="button"
             onClick={() => item.onClick ? item.onClick() : navigate(item.path!)}
             className="bg-white p-6 rounded-xl shadow-sm border border-gray-100 hover:shadow-md transition-all flex flex-col items-center justify-center gap-3 group h-40"
           >
