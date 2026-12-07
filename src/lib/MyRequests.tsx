@@ -1,9 +1,10 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { api } from '../api';
 import { Layout } from '../components/Layout';
 import { useAuth } from './auth';
+import { useOverdue } from './OverdueContext';
 import type { UserBorrow } from './types';
-import { AlertCircle, BookOpen, Clock, CheckCircle2, XCircle, Phone, Mail, User } from 'lucide-react';
+import { AlertCircle, BookOpen, Clock, CheckCircle2, XCircle, Phone, Mail, User, AlertTriangle } from 'lucide-react';
 
 // Helper to format the date similar to Android's SimpleDateFormat
 const formatDate = (dateString?: string) => {
@@ -17,8 +18,8 @@ const formatDate = (dateString?: string) => {
 };
 
 // Helper to get status icon and color
-const getStatusConfig = (status: string) => {
-  switch (status.toUpperCase()) {
+const getStatusConfig = (status?: string) => {
+  switch ((status || '').toUpperCase()) {
     case 'APPROVED': return { icon: CheckCircle2, color: 'text-green-600', label: '✅ Approved' };
     case 'REJECTED': return { icon: XCircle, color: 'text-red-600', label: '❌ Rejected' };
     case 'COMPLETED':
@@ -30,13 +31,19 @@ const getStatusConfig = (status: string) => {
 
 export default function MyRequests() {
   const { user } = useAuth();
+  const { overdue, isOverdue, refresh: refreshOverdue } = useOverdue();
+
   const [borrows, setBorrows] = useState<UserBorrow[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
   const [isReturning, setIsReturning] = useState<number | null>(null);
 
-  const fetchBorrows = async () => {
-    if (!user) return;
+  const fetchBorrows = useCallback(async () => {
+    if (!user) {
+      setIsLoading(false);
+      return;
+    }
     setIsLoading(true);
     setError(null);
     try {
@@ -46,21 +53,29 @@ export default function MyRequests() {
       } else {
         setError(data.message || 'No borrow requests found');
       }
-    } catch (err) {
+    } catch {
       setError('Failed to load borrow requests. Please check your connection.');
     } finally {
       setIsLoading(false);
     }
-  };
-
-  useEffect(() => {
-    fetchBorrows();
   }, [user]);
 
+  // Fetch borrows + overdue info together so the banner and the list
+  // are always in sync.
+  useEffect(() => {
+    fetchBorrows();
+    refreshOverdue();
+  }, [fetchBorrows, refreshOverdue]);
+
   const handleReturnRequest = async (borrow: UserBorrow) => {
+    setFeedback(null);
+
     // Pre-check logic from Android MyRequestsViewModel
     if (!borrow.remark || borrow.remark.trim() === '') {
-      alert('This record has no librarian remark yet. Please contact the librarian to add a remark before returning the book.');
+      setFeedback({
+        type: 'error',
+        message: 'This record has no librarian remark yet. Please contact the librarian to add a remark before returning the book.',
+      });
       return;
     }
 
@@ -70,28 +85,48 @@ export default function MyRequests() {
     try {
       const { data } = await api.post('/api/books/return', {
         bookId: borrow.bookId,
-        requestId: borrow.requestId
+        requestId: borrow.requestId,
       });
 
       if (data.success) {
-        alert('Return request submitted successfully');
-        fetchBorrows(); // Refresh list
+        setFeedback({
+          type: 'success',
+          message: 'Return request submitted successfully',
+        });
+        await fetchBorrows();
+        refreshOverdue(); // Banner clears once the return is pending
       } else {
-        alert(data.message || 'Failed to submit return request');
+        setFeedback({
+          type: 'error',
+          message: data.message || 'Failed to submit return request',
+        });
       }
-    } catch (err: any) {
-      alert(err.response?.data?.message || 'Network error occurred');
+    } catch (err: unknown) {
+      const apiErr = err as { response?: { data?: { message?: string } } };
+      setFeedback({
+        type: 'error',
+        message: apiErr.response?.data?.message || 'Network error occurred',
+      });
     } finally {
       setIsReturning(null);
     }
   };
 
   const canReturn = (borrow: UserBorrow) => {
-    const status = borrow.status.toUpperCase();
-    return borrow.requestType !== 'RETURN' && 
-           status === 'APPROVED' && 
-           !borrow.hasApprovedReturn && 
+    const status = (borrow.status || '').toUpperCase();
+    return borrow.requestType !== 'RETURN' &&
+           status === 'APPROVED' &&
+           !borrow.hasApprovedReturn &&
            !borrow.hasPendingReturn;
+  };
+
+  // Helper that marks a row as overdue in the list.
+  const isRowOverdue = (borrow: UserBorrow) => {
+    if (!borrow.dueDate) return false;
+    if (borrow.requestType === 'RETURN') return false;
+    if ((borrow.status || '').toUpperCase() !== 'APPROVED') return false;
+    if (borrow.hasPendingReturn || borrow.hasApprovedReturn) return false;
+    return new Date(borrow.dueDate).getTime() < Date.now();
   };
 
   return (
@@ -100,6 +135,41 @@ export default function MyRequests() {
         <h2 className="text-2xl font-bold text-gray-800">My Borrow Requests</h2>
         <p className="text-gray-500">Track your borrowed books and pending returns</p>
       </div>
+
+      {/* Persistent overdue banner */}
+      {isOverdue && (
+        <div className="mb-6 p-4 bg-orange-50 border border-orange-200 rounded-lg flex items-center gap-3">
+          <AlertTriangle className="text-orange-600 shrink-0" />
+          <div>
+            <p className="text-orange-800 font-semibold">
+              You have {overdue.overdueCount} overdue book
+              {overdue.overdueCount === 1 ? '' : 's'}.
+            </p>
+            <p className="text-orange-700 text-sm">
+              Please submit a return request for
+              {overdue.overdueCount === 1 ? ' it' : ' each of them'} below.
+              You won't be able to borrow new books until that is done.
+            </p>
+          </div>
+        </div>
+      )}
+
+      {feedback && (
+        <div
+          className={`mb-6 p-4 rounded-lg border flex items-center gap-3 ${
+            feedback.type === 'success'
+              ? 'bg-green-50 border-green-200 text-green-800'
+              : 'bg-red-50 border-red-200 text-red-800'
+          }`}
+        >
+          {feedback.type === 'success' ? (
+            <CheckCircle2 className="text-green-600 shrink-0" />
+          ) : (
+            <AlertCircle className="text-red-600 shrink-0" />
+          )}
+          <p className="font-medium">{feedback.message}</p>
+        </div>
+      )}
 
       {isLoading ? (
         <div className="flex justify-center py-20">
@@ -120,9 +190,15 @@ export default function MyRequests() {
           {borrows.map((borrow) => {
             const statusConfig = getStatusConfig(borrow.status);
             const StatusIcon = statusConfig.icon;
+            const rowOverdue = isRowOverdue(borrow);
 
             return (
-              <div key={borrow.requestId} className="bg-white rounded-xl shadow-sm border border-gray-100 p-5 flex flex-col">
+              <div
+                key={borrow.requestId}
+                className={`bg-white rounded-xl shadow-sm border p-5 flex flex-col ${
+                  rowOverdue ? 'border-orange-300 ring-1 ring-orange-200' : 'border-gray-100'
+                }`}
+              >
                 <div className="flex justify-between items-start mb-2">
                   <div>
                     <h3 className="font-bold text-lg text-gray-900 leading-tight">{borrow.bookTitle}</h3>
@@ -136,7 +212,10 @@ export default function MyRequests() {
 
                 <div className="flex justify-between text-xs text-gray-500 mt-2 mb-4">
                   <span>Borrowed: {formatDate(borrow.borrowDate || borrow.requestDate)}</span>
-                  <span>Due: {formatDate(borrow.dueDate)}</span>
+                  <span className={rowOverdue ? 'text-orange-600 font-semibold' : ''}>
+                    Due: {formatDate(borrow.dueDate)}
+                    {rowOverdue && ' (overdue)'}
+                  </span>
                 </div>
 
                 {/* Librarian Remark */}
@@ -161,9 +240,17 @@ export default function MyRequests() {
                   <button
                     onClick={() => handleReturnRequest(borrow)}
                     disabled={isReturning === borrow.requestId}
-                    className="mt-auto w-full bg-brand-navy hover:bg-brand-navy-dark text-white font-bold py-2 px-4 rounded-lg transition-colors disabled:opacity-50"
+                    className={`mt-auto w-full font-bold py-2 px-4 rounded-lg transition-colors disabled:opacity-50 text-white ${
+                      rowOverdue
+                        ? 'bg-orange-600 hover:bg-orange-700'
+                        : 'bg-brand-navy hover:bg-brand-navy-dark'
+                    }`}
                   >
-                    {isReturning === borrow.requestId ? 'Processing...' : 'Return Book'}
+                    {isReturning === borrow.requestId
+                      ? 'Processing...'
+                      : rowOverdue
+                        ? 'Return Overdue Book'
+                        : 'Return Book'}
                   </button>
                 )}
               </div>
