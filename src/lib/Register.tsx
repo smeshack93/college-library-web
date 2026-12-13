@@ -4,6 +4,15 @@ import { api } from '../api';
 import { AlertCircle, CheckCircle2, Eye, EyeOff } from 'lucide-react';
 import axios from 'axios';
 
+// Live password checklist rules
+const PASSWORD_REQUIREMENTS = [
+  { label: 'At least 8 characters', test: (v: string) => v.length >= 8 },
+  { label: 'An uppercase letter (A-Z)', test: (v: string) => /[A-Z]/.test(v) },
+  { label: 'A lowercase letter (a-z)', test: (v: string) => /[a-z]/.test(v) },
+  { label: 'A number (0-9)', test: (v: string) => /\d/.test(v) },
+  { label: 'A special character (! @ # $ %)', test: (v: string) => /[^A-Za-z0-9]/.test(v) },
+];
+
 // Helper to mimic Android's PasswordUtils
 const calculatePasswordStrength = (pass: string) => {
   let score = 0;
@@ -250,7 +259,27 @@ export default function Register() {
               </button>
             </div>
             {formData.password && (
-              <p className={`text-xs mt-1 font-medium ${passStrength.color}`}>Strength: {passStrength.label}</p>
+              <>
+                <p className={`text-xs mt-1 font-medium ${passStrength.color}`}>Strength: {passStrength.label}</p>
+
+                {/* Live checklist of password requirements (hidden until typing) */}
+                <ul className="rules mt-2 space-y-1 text-xs">
+                  {PASSWORD_REQUIREMENTS.map(({ label, test }) => {
+                    const met = test(formData.password);
+                    return (
+                      <li
+                        key={label}
+                        className={`flex items-center gap-1.5 transition-colors ${
+                          met ? 'ok text-green-600 font-medium' : 'text-gray-500'
+                        }`}
+                      >
+                        <span aria-hidden="true">{met ? '✓' : '•'}</span>
+                        <span>{label}</span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </>
             )}
           </div>
 
