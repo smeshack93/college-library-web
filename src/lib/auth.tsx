@@ -27,6 +27,14 @@ interface AuthContextType {
   logout: () => Promise<void>;
 }
 
+const PUBLIC_PATHS = [
+  '/login',
+  '/register',
+  '/forgot-password',
+  '/librarian-forgot-password',
+  '/reset-password',
+];
+
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -38,9 +46,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let isMounted = true;
-    
+
     // Only check session if we are NOT on public auth pages
-    const isPublicPage = ['/login', '/register', '/forgot-password', '/reset-password'].includes(location.pathname);
+    const isPublicPage = PUBLIC_PATHS.includes(location.pathname);
 
     const bootstrapSession = async () => {
       if (isPublicPage) {
@@ -94,8 +102,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     // Don't track activity on public pages – mirrors Android where LoginActivity
     // doesn't call touch().
-    const publicPages = ['/login', '/register', '/forgot-password', '/reset-password'];
-    if (publicPages.includes(location.pathname)) return;
+    if (PUBLIC_PATHS.includes(location.pathname)) return;
     touch();                                // baseline timestamp on entry
     const detach = attachActivityListeners();
     const handleForceLogout = () => {
