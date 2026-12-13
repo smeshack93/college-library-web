@@ -5,6 +5,7 @@ import { ProtectedRoute } from './lib/ProtectedRoute';
 import Login from './lib/Login';
 import Register from './lib/Register';
 import ForgotPassword from './lib/ForgotPassword';
+import LibrarianForgotPassword from './lib/LibrarianForgotPassword';
 import ResetPassword from './lib/ResetPassword';
 import StudentDashboard from './lib/StudentDashboard';
 import LibrarianDashboard from './lib/LibrarianDashboard';
@@ -41,6 +42,7 @@ export default function App() {
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />
           <Route path="/forgot-password" element={<ForgotPassword />} />
+          <Route path="/librarian-forgot-password" element={<LibrarianForgotPassword />} />
           <Route path="/reset-password" element={<ResetPassword />} />
 
           {/* Protected Student Routes */}
